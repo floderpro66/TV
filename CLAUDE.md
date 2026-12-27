@@ -3,7 +3,7 @@
 This repository is the complete hand-over of a TCL Smart TV Pro (G10, Android 12 Google TV) cleanup done with the
 open-source project CleanYourTV (https://github.com/Gathin23/cleanyourtv). It works from ANY computer.
 
-1. Read `HANDOFF.md` fully: what was done, what was kept on purpose, pitfalls, how to undo, how to continue.
+1. Read `ANLEITUNG.md` (step-by-step guide in German with every command) and `HANDOFF.md` fully: what was done, what was kept on purpose, pitfalls, how to undo, how to continue.
 2. If the user wants to change or rebuild something, run `bash bootstrap.sh` (rebuilds the working folder from this
    repo: upstream at a pinned commit + `launcher-local-changes.patch` + theme + debloat lists). Then read the cloned
    project's `PROMPT.md` and `AGENTS.md` and obey their safety rules (disable, never uninstall; back up first;
