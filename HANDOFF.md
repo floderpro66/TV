@@ -59,3 +59,11 @@ The user wants ADB left open for now. When done, follow the end section of upstr
 - Close ADB (above).
 - Fill in "Live TV scan result".
 - Re-sync wallpapers before publishing (another agent may still add files numbered 40+).
+
+
+## Continue on another device (works on any computer)
+1. Install git, Python 3 and (to rebuild the launcher) Docker Desktop.
+2. `git clone https://github.com/floderpro66/TV && cd TV && bash bootstrap.sh` (Windows: run it in Git Bash). It recreates the working folder `cleanyourtv/` next to it: upstream at the pinned commit, `launcher-local-changes.patch` applied, theme in `work/flo-glass`, debloat lists and the original package list in `backup/`.
+3. On the TV: enable USB debugging and network debugging, read the IP in TV Settings > Network, accept the "Allow USB debugging" prompt for the new computer.
+4. `export TV_HOST=<tv ip>` and follow the commands printed by `bootstrap.sh`. Open Claude Code in the `cleanyourtv/` folder, paste this repo's `HANDOFF.md`, state what to change.
+5. `original-state/` holds the package list before the cleanup (names only) so a full undo is possible without the old laptop. The ADB authorisation key is NOT in this repo; a new computer simply gets its own authorisation.

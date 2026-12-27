@@ -7,3 +7,6 @@
 - `theme/flo-glass/` – theme config, credits, wallpapers
 - `debloat/` – disabled package lists
 - `LICENSE-NOTES.md` – licences
+
+## Auf jedem Gerät weitermachen / Continue on any device
+`git clone https://github.com/floderpro66/TV && cd TV && bash bootstrap.sh` baut den kompletten Arbeitsordner neu auf (Upstream + Patch + Theme + Listen). Danach `HANDOFF.md` lesen. Claude Code liest `CLAUDE.md` in diesem Repo automatisch.

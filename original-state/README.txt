@@ -1,0 +1,1 @@
+No package was disabled before the cleanup (pm list packages -d was empty). Home was com.google.android.apps.tv.launcherx. The TV was on Ethernet, Android 12, display override 1920x1080 on a 3840x2160 panel (a normal default for this set).
