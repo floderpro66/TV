@@ -1,0 +1,476 @@
+diff --git a/launcher/app/src/main/AndroidManifest.xml b/launcher/app/src/main/AndroidManifest.xml
+index 0e7f1e2b..849045f4 100644
+--- a/launcher/app/src/main/AndroidManifest.xml
++++ b/launcher/app/src/main/AndroidManifest.xml
+@@ -7,6 +7,8 @@
+     <uses-feature android:name="android.hardware.wifi" android:required="false" />
+     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+ 
++    <!-- Only for weather_line: one small Open-Meteo request while Home is on screen, at most every 30 minutes. -->
++    <uses-permission android:name="android.permission.INTERNET" />
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+     <!-- Needed since Android 10 to read the Wi-Fi network name for the network pill. Never requested at
+diff --git a/launcher/app/src/main/java/com/gathin/tvhome/ClockActivity.java b/launcher/app/src/main/java/com/gathin/tvhome/ClockActivity.java
+index c4c47d1b..655fb46c 100644
+--- a/launcher/app/src/main/java/com/gathin/tvhome/ClockActivity.java
++++ b/launcher/app/src/main/java/com/gathin/tvhome/ClockActivity.java
+@@ -47,6 +47,19 @@ public class ClockActivity extends Activity {
+ 
+     @Override
+     public boolean dispatchKeyEvent(KeyEvent event) {
++        int code = event.getKeyCode();
++        if ((code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) && scene.canStep()) {
++            if (event.getAction() == KeyEvent.ACTION_DOWN) {
++                java.io.File shown = scene.step(code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
++                if (shown != null) {
++                    // Home carries on from this picture, and its rotation timer starts again.
++                    getSharedPreferences("wallpaper_rotation", MODE_PRIVATE).edit()
++                            .putString("image", shown.getName())
++                            .putLong("changed", System.currentTimeMillis()).apply();
++                }
++            }
++            return true;
++        }
+         // The key that wakes the clock should not also act on Home, so it is consumed here.
+         if (event.getAction() == KeyEvent.ACTION_UP) finish();
+         return true;
+diff --git a/launcher/app/src/main/java/com/gathin/tvhome/ClockScene.java b/launcher/app/src/main/java/com/gathin/tvhome/ClockScene.java
+index 387d5561..8170dc49 100644
+--- a/launcher/app/src/main/java/com/gathin/tvhome/ClockScene.java
++++ b/launcher/app/src/main/java/com/gathin/tvhome/ClockScene.java
+@@ -211,6 +211,23 @@ final class ClockScene {
+         }
+     }
+ 
++    /** True when this scene shows a collection, so Left and Right can page through it. */
++    boolean canStep() {
++        return rotation != null && rotation.size() > 1 && wallpaperFile != null;
++    }
++
++    /** Left (-1) or Right (+1): show the previous or next picture of the collection, in filename order. */
++    File step(int direction) {
++        if (!canStep()) return null;
++        int index = rotation.indexOf(wallpaperFile);
++        if (index < 0) index = 0;
++        wallpaperFile = rotation.get((index + direction + rotation.size()) % rotation.size());
++        wallpaperShown = false;
++        shownMs = 0;
++        loadWallpaper();
++        return wallpaperFile;
++    }
++
+     /** Step to the next picture once its turn is up; the tick already runs every minute. */
+     private void advanceWallpaper() {
+         if (rotation == null || rotationMs <= 0 || rotation.size() < 2) return;
+diff --git a/launcher/app/src/main/java/com/gathin/tvhome/Config.java b/launcher/app/src/main/java/com/gathin/tvhome/Config.java
+index e1e849eb..06ab658f 100644
+--- a/launcher/app/src/main/java/com/gathin/tvhome/Config.java
++++ b/launcher/app/src/main/java/com/gathin/tvhome/Config.java
+@@ -159,6 +159,8 @@ final class Config {
+     final boolean showStats;
+     /** game_day: the package of an add-on that publishes each team's next game (GameDay); empty = off. */
+     final String gameDay;
++    /** weather_line: the package of the Weather add-on whose text line shows under the date; empty = off. */
++    final String weatherLine;
+     /** App library pill after the last Home row (config.xml app_library). */
+     final boolean appLibrary;
+     /** OK directly toggles Home membership in the library (app_library_selection). */
+@@ -297,7 +299,7 @@ final class Config {
+                    String sourcePanelExtra, boolean coocaaSources, String inputAction, List<String> inputSources,
+                    String inputUriScheme, int columns, int rowsBelowDock, boolean animations, boolean advancedEffects,
+                    boolean shamsiDate, String greetingName, boolean moduleCards, boolean reducedMotion, boolean bootToLiveTv, boolean openOnStartChoice, boolean dockTitle, boolean dockRow, boolean topMenu, boolean launcherSettingsButton, boolean reorderButton, boolean showNetworkPill, boolean showInputsPill, boolean iconOnlyButtons, boolean iconOnlyInputs, boolean libraryButton, boolean showLibraryPill, int wifiLabelWidth, boolean alwaysShowNames, boolean wallpaperTrueColor, boolean focusOvershoot, String vpnApp,
+-                   boolean showHomeSettingsShortcut, boolean showStats, String gameDay, boolean appLibrary, boolean appLibrarySelection, boolean libraryOkOpens, boolean uniformTiles, int backgroundColor, int skyIntensity,
++                   boolean showHomeSettingsShortcut, boolean showStats, String gameDay, String weatherLine, boolean appLibrary, boolean appLibrarySelection, boolean libraryOkOpens, boolean uniformTiles, int backgroundColor, int skyIntensity,
+                    int[] settingsKeycodes, boolean settingsKeyPanel, boolean restoreKeyServices, boolean wallpaperEnabled, File wallpaper, List<File> wallpapers,
+                    int wallpaperRotationMinutes, int wallpaperDim, int dockOpacity, String wallpaperOrder, boolean overlayApplied,
+                    Festival festival, int[] inputKeycodes, List<String> appKeys, String stockHomeRedirect,
+@@ -370,6 +372,7 @@ final class Config {
+         this.showHomeSettingsShortcut = showHomeSettingsShortcut;
+         this.showStats = showStats;
+         this.gameDay = gameDay;
++        this.weatherLine = weatherLine;
+         this.appLibrary = appLibrary;
+         this.appLibrarySelection = appLibrarySelection;
+         this.libraryOkOpens = libraryOkOpens;
+@@ -519,6 +522,7 @@ final class Config {
+         boolean homeSettings = res.getBoolean(R.bool.show_home_settings_shortcut);
+         boolean showStats = res.getBoolean(R.bool.show_stats);
+         String gameDay = res.getString(R.string.game_day).trim();
++        String weatherLine = res.getString(R.string.weather_line).trim();
+         boolean library = res.getBoolean(R.bool.app_library);
+         boolean librarySelection = res.getBoolean(R.bool.app_library_selection);
+         boolean libraryOkOpens = res.getBoolean(R.bool.library_ok_opens);
+@@ -639,6 +643,7 @@ final class Config {
+             homeSettings = bool(json, "show_home_settings_shortcut", homeSettings);
+             showStats = bool(json, "show_stats", showStats);
+             gameDay = string(json, "game_day", gameDay);
++            weatherLine = string(json, "weather_line", weatherLine);
+             library = bool(json, "app_library", library);
+             librarySelection = bool(json, "app_library_selection", librarySelection);
+             libraryOkOpens = bool(json, "library_ok_opens", libraryOkOpens);
+@@ -748,7 +753,7 @@ final class Config {
+                 Math.max(0, rowsBelow), animations, advancedEffects, shamsi, greetingName, moduleCards, reducedMotion, bootToLiveTv,
+                 openOnStartChoice, dockTitle, dockRow, topMenu, launcherSettingsButton, reorderButton, showNetworkPill, showInputsPill,
+                 iconOnlyButtons, iconOnlyInputs, libraryButton, showLibraryPill, wifiLabelWidth, alwaysShowNames, wallpaperTrueColor, focusOvershoot,
+-                vpn, homeSettings, showStats, gameDay, library, librarySelection, libraryOkOpens, uniformTiles, background,
++                vpn, homeSettings, showStats, gameDay, weatherLine, library, librarySelection, libraryOkOpens, uniformTiles, background,
+                 Math.max(0, Math.min(100, skyIntensity)), settingsKeycodes, settingsKeyPanel, restoreKeyServices, wallpaperEnabled, wallpaper,
+                 wallpapers, rotationMinutes, wallpaperDim, dockOpacity, wallpaperOrder, applied, festival, inputKeycodes, appKeys, stockHomeRedirect,
+                 json == null ? Collections.emptyList() : raceCalendar(json), cinematic, ambientGlow, appGlow, fadeRows,
+diff --git a/launcher/app/src/main/java/com/gathin/tvhome/MainActivity.java b/launcher/app/src/main/java/com/gathin/tvhome/MainActivity.java
+index 1b9820a0..18b0f0e1 100644
+--- a/launcher/app/src/main/java/com/gathin/tvhome/MainActivity.java
++++ b/launcher/app/src/main/java/com/gathin/tvhome/MainActivity.java
+@@ -202,6 +202,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+     private TextView raceKicker, raceHeadline, raceSessions, raceWhen;
+     /** game_day: each team's next game from an add-on, rotating in the race panel; null when the key is off. */
+     private GameDay gameDay;
++    private WeatherLine weatherLine;
++    private TextView weatherLineView;
+     private View raceBar;
+     private LinearLayout racePager;
+     private long rotationStart;
+@@ -598,6 +600,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+         raceBar = findViewById(R.id.raceBar);
+         racePager = findViewById(R.id.racePager);
+         gameDay = GameDay.create(this, cfg.gameDay, handler, this::updatePanel);
++        weatherLineView = findViewById(R.id.weatherLine);
++        weatherLine = WeatherLine.create(this, cfg.weatherLine, handler, text -> {
++            weatherLineView.setText(text);
++            weatherLineView.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
++        });
+         // The rotation runs on the clock that never jumps: setting the TV's time must not stall or stretch a turn.
+         rotationStart = SystemClock.elapsedRealtime();
+         showStats = cfg.showStats;
+@@ -939,9 +946,47 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+             int firstButton = btnInputs.getVisibility() == View.VISIBLE ? R.id.btnInputs : firstTopButton().getId();
+             int leftButton = rtlMenuBar ? R.id.btnSettings : firstButton;
+             int rightButton = rtlMenuBar ? firstButton : R.id.btnSettings;
++            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && v.getId() == leftButton && !rtlMenuBar) {
++                findViewById(R.id.clock).requestFocus();   // Left from the first button reaches the clock
++                return true;
++            }
+             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) return v.getId() == leftButton;
+             return keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && v.getId() == rightButton;
+         };
++        // The clock itself is a button: OK opens the clock screen, where Left and Right change the picture.
++        View clockButton = findViewById(R.id.clock);
++        clockButton.setFocusable(true);
++        clockButton.setOnClickListener(v -> startActivity(new Intent(this, ClockActivity.class)));
++        android.graphics.drawable.GradientDrawable clockFocus = new android.graphics.drawable.GradientDrawable();
++        clockFocus.setCornerRadius(24f * getResources().getDisplayMetrics().density);
++        clockFocus.setColor(0x33FFFFFF);
++        clockFocus.setStroke((int) (2 * getResources().getDisplayMetrics().density), 0xCCFFFFFF);
++        clockButton.setOnFocusChangeListener((view, focused) -> view.setBackground(focused ? clockFocus : null));
++        // Room around the digits for the focus frame; negative margins of the same size keep the layout where it was.
++        float density = getResources().getDisplayMetrics().density;
++        int padX = (int) (12 * density), padY = (int) (1 * density);
++        clockButton.setPadding(padX, padY, padX, padY);
++        ViewGroup.MarginLayoutParams clockLp = (ViewGroup.MarginLayoutParams) clockButton.getLayoutParams();
++        clockLp.setMargins(clockLp.leftMargin - padX, clockLp.topMargin - padY, clockLp.rightMargin - padX, clockLp.bottomMargin - padY);
++        clockButton.setLayoutParams(clockLp);
++        // The frame reaches past the clock's own bounds: no parent may cut it off.
++        for (android.view.ViewParent up = clockButton.getParent(); up instanceof ViewGroup; up = up.getParent()) {
++            ((ViewGroup) up).setClipChildren(false);
++            ((ViewGroup) up).setClipToPadding(false);
++        }
++        clockButton.setOnKeyListener((v, keyCode, event) -> {
++            if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
++            if (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) return true;
++            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
++                focusTile(singleRow ? lastFocused : lastFocused % COLUMNS);
++                return true;
++            }
++            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
++                (btnInputs.getVisibility() == View.VISIBLE ? btnInputs : firstTopButton()).requestFocus();
++                return true;
++            }
++            return false;
++        });
+         btnInputs.setOnKeyListener(pillKeys);
+         btnWifi.setOnKeyListener(pillKeys);
+         btnVpn.setOnKeyListener(pillKeys);
+@@ -1175,6 +1220,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+         }
+         if (showStats) startStats();
+         if (gameDay != null) gameDay.start();
++        if (weatherLine != null) weatherLine.start();
+         sky.update();
+         wallpaperPlayer.start();
+         handler.postDelayed(minuteTick, MINUTE_MS);
+@@ -1361,6 +1407,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+         startPending = null;   // leaving Home before the network came back: the boot's app stays closed
+         stopStats();
+         if (gameDay != null) gameDay.stop();
++        if (weatherLine != null) weatherLine.stop();
+         handler.removeCallbacks(turnTick);
+         if (lamp != null) lamp.stop();
+         cancelPendingFocusScroll();
+@@ -1444,6 +1491,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+         RemoteKeys.release(this);
+         cancelHoldOk();
+         if (gameDay != null) gameDay.shutdown();
++        if (weatherLine != null) weatherLine.shutdown();
+         unregisterReceiver(packageReceiver);
+         if (openOnStartOnWake) unregisterReceiver(wakeReceiver);
+         if (waitingForStorage) {
+diff --git a/launcher/app/src/main/java/com/gathin/tvhome/WeatherLine.java b/launcher/app/src/main/java/com/gathin/tvhome/WeatherLine.java
+new file mode 100644
+index 00000000..5674f90f
+--- /dev/null
++++ b/launcher/app/src/main/java/com/gathin/tvhome/WeatherLine.java
+@@ -0,0 +1,172 @@
++package com.gathin.tvhome;
++
++import android.content.Context;
++import android.content.SharedPreferences;
++import android.os.Handler;
++
++import org.json.JSONObject;
++
++import java.io.ByteArrayOutputStream;
++import java.io.InputStream;
++import java.net.HttpURLConnection;
++import java.net.URL;
++import java.util.Locale;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import java.util.concurrent.RejectedExecutionException;
++import java.util.function.Consumer;
++
++/**
++ * weather_line (config.xml or a theme): "Name|latitude|longitude" shows one line under the date, such as
++ * "WIEN  8°  BEWÖLKT". Fetched from Open-Meteo off the main thread, only while Home is on screen, and only
++ * when the last text is older than 30 minutes. The last text is kept in SharedPreferences.
++ */
++final class WeatherLine {
++    /** Home re-checks this often; a request is made only when the text is stale. */
++    static final long ASK_EVERY_MS = 10 * 60_000L;
++    private static final long STALE_MS = 30 * 60_000L;
++    private static final long RETRY_MS = 5 * 60_000L;
++    private static final int MAX_BYTES = 8 * 1024;
++
++    private final Context ctx;
++    private final String name;
++    private final String url;
++    private final Handler main;
++    private final Consumer<String> onText;
++    private final ExecutorService io = Executors.newSingleThreadExecutor();
++    private final Runnable again = this::tick;
++    private String text = "";
++    private long atMs;
++    private long triedMs;
++    private boolean loaded;
++    private boolean fetching;
++
++    private WeatherLine(Context ctx, String name, String url, Handler main, Consumer<String> onText) {
++        this.ctx = ctx;
++        this.name = name;
++        this.url = url;
++        this.main = main;
++        this.onText = onText;
++    }
++
++    /** Null when the spec is empty or not "Name|lat|lon" with valid coordinates. */
++    static WeatherLine create(Context ctx, String spec, Handler main, Consumer<String> onText) {
++        if (spec == null) return null;
++        String[] p = spec.split("\\|", -1);
++        if (p.length != 3) return null;
++        String name = p[0].trim();
++        if (name.isEmpty()) return null;
++        if (name.length() > 24) name = name.substring(0, 24).trim();
++        try {
++            double lat = Double.parseDouble(p[1].trim());
++            double lon = Double.parseDouble(p[2].trim());
++            if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) return null;
++            String url = String.format(Locale.ROOT,
++                    "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,weather_code&timezone=auto",
++                    lat, lon);
++            return new WeatherLine(ctx, name.toUpperCase(Locale.ROOT), url, main, onText);
++        } catch (NumberFormatException e) {
++            return null;
++        }
++    }
++
++    /** Home is on screen: show the cached text at once, fetch if stale, re-check every 10 minutes. */
++    void start() {
++        if (!loaded) {
++            SharedPreferences sp = ctx.getSharedPreferences("weather_line", Context.MODE_PRIVATE);
++            String t = sp.getString("line", "");
++            if (t != null && !t.isEmpty()) {
++                text = t;
++                atMs = sp.getLong("at_ms", 0);
++            }
++            loaded = true;
++        }
++        if (!text.isEmpty()) onText.accept(text);
++        tick();
++    }
++
++    private void tick() {
++        read();
++        main.removeCallbacks(again);
++        main.postDelayed(again, ASK_EVERY_MS);
++    }
++
++    /** Home is off screen: nothing runs until it is back. */
++    void stop() {
++        main.removeCallbacks(again);
++    }
++
++    void shutdown() {
++        stop();
++        io.shutdownNow();
++    }
++
++    /** Fetches when the text is older than 30 minutes (and the last try was over 5 minutes ago). */
++    void read() {
++        long now = System.currentTimeMillis();
++        if (fetching || now - atMs < STALE_MS && now >= atMs || now - triedMs < RETRY_MS && now >= triedMs) return;
++        fetching = true;
++        triedMs = now;
++        try {
++            io.execute(() -> {
++                String line = fetch();
++                main.post(() -> {
++                    fetching = false;
++                    if (line == null) return;   // keep the old text
++                    text = line;
++                    atMs = System.currentTimeMillis();
++                    ctx.getSharedPreferences("weather_line", Context.MODE_PRIVATE).edit()
++                            .putString("line", text).putLong("at_ms", atMs).apply();
++                    onText.accept(text);
++                });
++            });
++        } catch (RejectedExecutionException shutDown) {
++            fetching = false;   // Home is being destroyed.
++        }
++    }
++
++    /** Runs on the io thread. Null on any failure. */
++    private String fetch() {
++        HttpURLConnection c = null;
++        try {
++            c = (HttpURLConnection) new URL(url).openConnection();
++            c.setConnectTimeout(8000);
++            c.setReadTimeout(8000);
++            c.setRequestProperty("User-Agent", "tvhome-weather");
++            if (c.getResponseCode() != 200) return null;
++            ByteArrayOutputStream out = new ByteArrayOutputStream();
++            try (InputStream in = c.getInputStream()) {
++                byte[] buf = new byte[1024];
++                int n;
++                while ((n = in.read(buf)) > 0) {
++                    out.write(buf, 0, n);
++                    if (out.size() > MAX_BYTES) return null;
++                }
++            }
++            JSONObject cur = new JSONObject(out.toString("UTF-8")).getJSONObject("current");
++            long t = Math.round(cur.getDouble("temperature_2m"));
++            StringBuilder sb = new StringBuilder(name).append("  ").append(t == 0 ? 0 : t).append('°');
++            String d = describe(cur.optInt("weather_code", -1));
++            if (d != null) sb.append("  ").append(d);
++            return sb.toString();
++        } catch (Exception e) {
++            return null;
++        } finally {
++            if (c != null) c.disconnect();
++        }
++    }
++
++    private static String describe(int c) {
++        if (c == 0) return "KLAR";
++        if (c == 1 || c == 2) return "HEITER";
++        if (c == 3) return "BEWÖLKT";
++        if (c == 45 || c == 48) return "NEBEL";
++        if (c >= 51 && c <= 57) return "NIESELREGEN";
++        if (c >= 61 && c <= 67) return "REGEN";
++        if (c >= 71 && c <= 77) return "SCHNEE";
++        if (c >= 80 && c <= 82) return "SCHAUER";
++        if (c == 85 || c == 86) return "SCHNEESCHAUER";
++        if (c >= 95 && c <= 99) return "GEWITTER";
++        return null;
++    }
++}
+diff --git a/launcher/app/src/main/res/layout/activity_main.xml b/launcher/app/src/main/res/layout/activity_main.xml
+index e47bf4bb..4a1c8891 100644
+--- a/launcher/app/src/main/res/layout/activity_main.xml
++++ b/launcher/app/src/main/res/layout/activity_main.xml
+@@ -302,6 +302,22 @@
+                             android:letterSpacing="0.14"
+                             android:textAllCaps="true" />
+ 
++                        <!-- Weather line from the Weather add-on, shown when weather_line is set and has text. -->
++                        <TextView
++                            android:id="@+id/weatherLine"
++                            android:gravity="left"
++                            android:layout_width="match_parent"
++                            android:layout_height="wrap_content"
++                            android:layout_marginTop="4dp"
++                            android:singleLine="true"
++                            android:ellipsize="end"
++                            android:textColor="#A6FFFFFF"
++                            android:textSize="14sp"
++                            android:fontFamily="@string/font_regular"
++                            android:letterSpacing="0.14"
++                            android:textAllCaps="true"
++                            android:visibility="gone" />
++
+                         <!-- Lunar date ("Lunar 13/9 · Year of the Horse"), shown when lunar_date is on. -->
+                         <TextView
+                             android:id="@+id/lunarDate"
+diff --git a/launcher/app/src/main/res/values/config.xml b/launcher/app/src/main/res/values/config.xml
+index 2e7eb9d2..37b9d4aa 100644
+--- a/launcher/app/src/main/res/values/config.xml
++++ b/launcher/app/src/main/res/values/config.xml
+@@ -18,10 +18,10 @@
+ 
+     <!-- Apps pinned to the dock row at the bottom, in this order. Missing apps are skipped. -->
+     <string-array name="dock_apps">
+-        <item>com.netflix.ninja</item>
+-        <item>com.amazon.amazonvideo.livingroom</item>
++        <item>com.kick.mobile</item>
+         <item>com.google.android.youtube.tv</item>
+-        <item>in.startv.hotstar</item>
++        <item>org.smarttube.stable</item>
++        <item>tv.twitch.android.app</item>
+     </string-array>
+     <!-- With fewer dock_apps than columns (or a dock app that is not installed), the free dock slots take
+          the first grid apps, so the dock never shows a gap. false leaves them empty (#162); a theme can
+@@ -30,12 +30,11 @@
+ 
+     <!-- Apps never shown as tiles (e.g. the Live TV app, which the Inputs menu already covers). -->
+     <string-array name="hidden_apps">
+-        <item>com.mediatek.wwtv.tvcenter</item>
+-        <item>com.mitv.gallery</item>
++        <item>com.tcl.tv</item>
+     </string-array>
+ 
+     <!-- The TV's Live TV / tuner app, offered at the end of the Inputs menu. Leave empty to omit. -->
+-    <string name="live_tv_package" translatable="false">com.mediatek.wwtv.tvcenter</string>
++    <string name="live_tv_package" translatable="false">com.tcl.tv</string>
+ 
+     <!-- Open the Live TV app above the first time Home comes up after the TV is switched on, for sets that are
+          mostly used for broadcast TV. Once per boot: Home after that stays Home. Can also be set with
+@@ -264,6 +263,10 @@
+          where the firmware hands KEYCODE_GUIDE (172) to the stock launcher and no app ever receives it. Leave empty
+          to omit. -->
+     <string-array name="app_keys" translatable="false">
++        <item>4062:com.netflix.ninja</item>
++        <item>4065:com.google.android.youtube.tv</item>
++        <item>4099:com.amazon.amazonvideo.livingroom</item>
++        <item>4020:com.tcl.tv</item>
+     </string-array>
+ 
+     <!-- Package of the stock launcher, for TVs whose firmware turns it back on after it was disabled. XGIMI's
+@@ -515,6 +518,9 @@
+          Empty = off: nothing is read or watched. The launcher only reads what the add-on publishes and never goes
+          online. A theme can set "game_day". -->
+     <string name="game_day" translatable="false"></string>
++    <!-- Weather under the date: "Name|latitude|longitude", e.g. Wien|48.2082|16.3738; the launcher fetches it itself from
++         Open-Meteo (api.open-meteo.com) while Home is on screen, at most every 30 minutes. Empty = off. A theme can set "weather_line". -->
++    <string name="weather_line" translatable="false"></string>
+ 
+     <!-- Time-of-day backdrop behind everything: a dark gradient that follows the clock, with a warm
+          horizon glow around sunrise and sunset. 0 keeps the plain background (the default); 1 to 100
